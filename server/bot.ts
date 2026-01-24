@@ -58,9 +58,73 @@ if (!bot) {
     ctx.reply("Assalomu alaykum! Kino botiga xush kelibsiz. \nKino kodini yoki nomini yuboring.");
   });
 
+  // Admin list - for now hardcoded or can be from env
+  const ADMIN_IDS = [560205807]; // User should replace this with their ID
+
+  const isAdmin = (ctx: Context) => {
+    return ctx.from && ADMIN_IDS.includes(ctx.from.id);
+  };
+
+  bot.command('panel', async (ctx) => {
+    if (!isAdmin(ctx)) return;
+    ctx.reply("Admin panelga xush kelibsiz:", Markup.inlineKeyboard([
+      [Markup.button.callback("📊 Statistika", "admin_stats")],
+      [Markup.button.callback("🎬 Kino qo'shish", "admin_add_movie")],
+      [Markup.button.callback("📢 Xabar yuborish", "admin_broadcast")]
+    ]));
+  });
+
+  bot.action("admin_stats", async (ctx) => {
+    if (!isAdmin(ctx)) return;
+    const stats = await storage.getStats();
+    const text = `📊 <b>Statistika:</b>\n\n` +
+                 `👥 Jami foydalanuvchilar: ${stats.totalUsers}\n` +
+                 `🎬 Jami kinolar: ${stats.totalMovies}\n` +
+                 `🔍 Jami qidiruvlar: ${stats.totalSearches}`;
+    ctx.replyWithHTML(text, Markup.inlineKeyboard([
+      [Markup.button.callback("⬅️ Orqaga", "admin_main")]
+    ]));
+    ctx.answerCbQuery();
+  });
+
+  bot.action("admin_main", async (ctx) => {
+    if (!isAdmin(ctx)) return;
+    ctx.editMessageText("Admin panelga xush kelibsiz:", Markup.inlineKeyboard([
+      [Markup.button.callback("📊 Statistika", "admin_stats")],
+      [Markup.button.callback("🎬 Kino qo'shish", "admin_add_movie")],
+      [Markup.button.callback("📢 Xabar yuborish", "admin_broadcast")]
+    ]));
+    ctx.answerCbQuery();
+  });
+
+  bot.action("admin_add_movie", async (ctx) => {
+    if (!isAdmin(ctx)) return;
+    ctx.reply("Kino qo'shish uchun quyidagi formatda yuboring:\n\n<code>KOD | NOMI | YILI | KO'RISH_LINKI | YUKLAB_OLISH_LINKI</code>\n\nMisol:\n<code>A102 | Qasoskorlar | 2019 | https://... | https://...</code>");
+    ctx.answerCbQuery();
+  });
+
   bot.on('text', async (ctx) => {
     if (!ctx.from) return;
     const text = ctx.message.text.trim();
+    
+    // Admin movie adding logic
+    if (isAdmin(ctx) && text.includes('|')) {
+      const parts = text.split('|').map(p => p.trim());
+      if (parts.length >= 4) {
+        try {
+          await storage.createMovie({
+            code: parts[0],
+            title: parts[1],
+            year: parseInt(parts[2]),
+            watchLink: parts[3],
+            downloadLink: parts[4] || null
+          });
+          return ctx.reply("✅ Kino muvaffaqiyatli qo'shildi!");
+        } catch (e) {
+          return ctx.reply("❌ Xatolik! Kod band bo'lishi mumkin.");
+        }
+      }
+    }
     
     // Ignore commands
     if (text.startsWith('/')) return;
