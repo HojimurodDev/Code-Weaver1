@@ -1,0 +1,124 @@
+You are a senior full-stack engineer and system architect.
+
+Your task is to build a COMPLETE, PRODUCTION-READY system consisting of:
+1) A Telegram Movie Bot
+2) A Laravel API backend (Admin & Data Layer)
+3) A React + Tailwind Admin Web Panel
+4) Deployment-ready configuration
+
+=====================================
+GENERAL REQUIREMENTS
+=====================================
+- All user-facing text MUST be in Uzbek
+- Clean, scalable, and modular code
+- No mockups or pseudo code – FULL WORKING CODE ONLY
+- Environment variables must be used for secrets
+- Follow best practices (security, structure, naming)
+
+=====================================
+1) TELEGRAM MOVIE BOT (Node.js + Telegraf)
+=====================================
+Features:
+- Users can search movies by:
+  a) Movie name
+  b) Unique movie code (e.g. A102, T205)
+- Bot automatically detects search type
+- Inline Keyboard buttons:
+  - 🎬 Tomosha qilish
+  - ⬇️ Yuklab olish
+- Mandatory channel subscription check before usage
+- Inline mode search support (@botname avatar)
+- Admin panel inside Telegram with inline buttons
+- Admin commands:
+  /panel – admin menu
+  /add – add movie
+  /delete – delete movie
+  /stats – show statistics
+- Broadcast system:
+  - Send message to all users
+  - Send message to single user
+  - Support text, photo, and video broadcast
+  - Flood-safe delay when broadcasting
+- Store users automatically (user_id)
+- Store statistics (total searches)
+
+Bot must NOT use local JSON for movies.
+Bot MUST fetch movies from Laravel API via HTTP.
+
+=====================================
+2) LARAVEL 11 API (Backend)
+=====================================
+Tech:
+- Laravel 11
+- Sanctum authentication
+- SQLite (default) but DB-agnostic
+- REST API only
+
+Entities:
+- Users (admin)
+- Movies (code, title, year, watch_link, download_link)
+- Telegram users
+- Statistics
+
+API Endpoints:
+- POST /login
+- GET /movies
+- POST /movies
+- DELETE /movies/{id}
+- GET /search?q=
+- POST /broadcast (text / image / video)
+- GET /stats
+
+Responsibilities:
+- Act as single source of truth
+- Handle broadcast logic via Telegram Bot API
+- Secure endpoints with Sanctum
+- Clean MVC structure
+
+=====================================
+3) REACT ADMIN PANEL
+=====================================
+Tech:
+- React (Vite)
+- Tailwind CSS
+- Axios
+- Token-based auth
+
+Pages:
+- Login
+- Dashboard (stats)
+- Movies CRUD
+- Broadcast (text, image, video)
+- Users list
+
+Requirements:
+- Clean professional UI
+- Responsive layout
+- Uzbek language only
+- Error handling and loading states
+
+=====================================
+4) DEPLOYMENT
+=====================================
+- Bot: Railway or Render
+- Backend: Railway / Render
+- Frontend: Vercel / Netlify
+
+Provide:
+- .env examples
+- Build & run instructions
+- Clear project structure
+- README.md with setup steps
+
+=====================================
+FINAL OUTPUT
+=====================================
+- Full source code for:
+  - Telegram Bot
+  - Laravel API
+  - React Admin Panel
+- Deployment instructions
+- No explanations unless necessary
+- Assume this is a REAL production project
+
+Start building immediately.
