@@ -1,38 +1,124 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { db } from "./db";
+import {
+  users, movies, telegramUsers, searchLogs,
+  type User, type InsertUser,
+  type Movie, type InsertMovie,
+  type TelegramUser,
+  type SearchLog
+} from "@shared/schema";
+import { eq, ilike, desc, sql } from "drizzle-orm";
 
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
+  // Users (Admin)
+  getUser(id: number): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+
+  // Movies
+  getMovies(search?: string): Promise<Movie[]>;
+  getMovie(id: number): Promise<Movie | undefined>;
+  getMovieByCode(code: string): Promise<Movie | undefined>;
+  createMovie(movie: InsertMovie): Promise<Movie>;
+  updateMovie(id: number, movie: Partial<InsertMovie>): Promise<Movie>;
+  deleteMovie(id: number): Promise<void>;
+
+  // Telegram Users
+  getTelegramUser(telegramId: string): Promise<TelegramUser | undefined>;
+  createOrUpdateTelegramUser(user: { telegramId: string, username?: string, firstName?: string }): Promise<TelegramUser>;
+  getAllTelegramUsers(): Promise<TelegramUser[]>;
+
+  // Stats
+  logSearch(log: { telegramId: string, query: string, type: 'code' | 'name', found: boolean }): Promise<void>;
+  getStats(): Promise<{
+    totalUsers: number,
+    totalMovies: number,
+    totalSearches: number,
+    recentSearches: SearchLog[]
+  }>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
-  }
-
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
-  }
-
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
-  }
-
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
+export class DatabaseStorage implements IStorage {
+  // User
+  async getUser(id: number): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
     return user;
   }
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user;
+  }
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const [user] = await db.insert(users).values(insertUser).returning();
+    return user;
+  }
+
+  // Movies
+  async getMovies(search?: string): Promise<Movie[]> {
+    if (search) {
+      return db.select().from(movies).where(
+        sql`${movies.title} ILIKE ${`%${search}%`} OR ${movies.code} ILIKE ${`%${search}%`}`
+      ).orderBy(desc(movies.createdAt));
+    }
+    return db.select().from(movies).orderBy(desc(movies.createdAt));
+  }
+  async getMovie(id: number): Promise<Movie | undefined> {
+    const [movie] = await db.select().from(movies).where(eq(movies.id, id));
+    return movie;
+  }
+  async getMovieByCode(code: string): Promise<Movie | undefined> {
+    const [movie] = await db.select().from(movies).where(eq(movies.code, code));
+    return movie;
+  }
+  async createMovie(insertMovie: InsertMovie): Promise<Movie> {
+    const [movie] = await db.insert(movies).values(insertMovie).returning();
+    return movie;
+  }
+  async updateMovie(id: number, updates: Partial<InsertMovie>): Promise<Movie> {
+    const [movie] = await db.update(movies).set(updates).where(eq(movies.id, id)).returning();
+    return movie;
+  }
+  async deleteMovie(id: number): Promise<void> {
+    await db.delete(movies).where(eq(movies.id, id));
+  }
+
+  // Telegram Users
+  async getTelegramUser(telegramId: string): Promise<TelegramUser | undefined> {
+    const [user] = await db.select().from(telegramUsers).where(eq(telegramUsers.telegramId, telegramId));
+    return user;
+  }
+  async createOrUpdateTelegramUser(input: { telegramId: string, username?: string, firstName?: string }): Promise<TelegramUser> {
+    const existing = await this.getTelegramUser(input.telegramId);
+    if (existing) {
+      const [updated] = await db.update(telegramUsers)
+        .set({ ...input, isSubscribed: true }) // Re-subscribe if came back
+        .where(eq(telegramUsers.id, existing.id))
+        .returning();
+      return updated;
+    }
+    const [newUser] = await db.insert(telegramUsers).values({ ...input, isSubscribed: true }).returning();
+    return newUser;
+  }
+  async getAllTelegramUsers(): Promise<TelegramUser[]> {
+    return db.select().from(telegramUsers);
+  }
+
+  // Stats
+  async logSearch(log: { telegramId: string, query: string, type: 'code' | 'name', found: boolean }): Promise<void> {
+    await db.insert(searchLogs).values(log);
+  }
+  async getStats() {
+    const [userCount] = await db.select({ count: sql<number>`count(*)` }).from(telegramUsers);
+    const [movieCount] = await db.select({ count: sql<number>`count(*)` }).from(movies);
+    const [searchCount] = await db.select({ count: sql<number>`count(*)` }).from(searchLogs);
+    const recentSearches = await db.select().from(searchLogs).orderBy(desc(searchLogs.createdAt)).limit(10);
+
+    return {
+      totalUsers: Number(userCount.count),
+      totalMovies: Number(movieCount.count),
+      totalSearches: Number(searchCount.count),
+      recentSearches
+    };
+  }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
