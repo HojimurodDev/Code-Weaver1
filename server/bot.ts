@@ -210,31 +210,63 @@ if (!bot) {
     ]));
   });
 
-  bot.action("admin_settings", async (ctx) => {
+  bot.action("admin_channels", async (ctx) => {
     if (!isAdmin(ctx)) return;
-    const trailerChan = await storage.getSetting('trailer_channel') || "Sozlanmagan";
-    const movieChan = await storage.getSetting('movie_channel') || "Sozlanmagan";
+    const channels = await storage.getMandatoryChannels();
+    let text = "📺 <b>Majburiy obuna kanallari:</b>\n\n";
+    if (channels.length === 0) text += "Hali kanallar qo'shilmagan.";
+    else {
+      channels.forEach((c, i) => {
+        text += `${i + 1}. ${c.title} (<code>${c.channelId}</code>)\n`;
+      });
+    }
     
-    const text = `⚙️ <b>Sozlamalar:</b>\n\n` +
-      `Triller kanali: <code>${trailerChan}</code>\n` +
-      `Kino kanali: <code>${movieChan}</code>\n\n` +
-      `O'zgartirish uchun kerakli tugmani bosing:`;
-      
-    ctx.editMessageText(text, { parse_mode: 'HTML', ...Markup.inlineKeyboard([
-      [Markup.button.callback("🎬 Triller kanalini o'zgartirish", "set_trailer_chan")],
-      [Markup.button.callback("🎞 Kino kanalini o'zgartirish", "set_movie_chan")],
+    const buttons = [
+      [Markup.button.callback("➕ Kanal qo'shish", "admin_add_channel")],
+      [Markup.button.callback("➖ Kanal o'chirish", "admin_delete_channel")],
       [Markup.button.callback("⬅️ Orqaga", "admin_main")]
-    ]) });
+    ];
+    
+    ctx.editMessageText(text, { parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
+    ctx.answerCbQuery();
   });
 
-  bot.action("set_trailer_chan", (ctx) => {
-    ctx.reply("Trillerlar tushadigan kanal ID sini yuboring (masalan: -100...):");
-    return ctx.answerCbQuery();
+  bot.action("admin_add_channel", async (ctx) => {
+    if (!isAdmin(ctx)) return;
+    ctx.replyWithHTML("Kanal qo'shish uchun format:\n\n<code>ID | NOMI | LINK</code>\n\nMisol:\n<code>@mychannel | My Channel | https://t.me/mychannel</code>");
+    ctx.answerCbQuery();
   });
 
-  bot.action("set_movie_chan", (ctx) => {
-    ctx.reply("Kinolar tushadigan kanal ID sini yuboring (masalan: -100...):");
-    return ctx.answerCbQuery();
+  bot.action("admin_delete_channel", async (ctx) => {
+    if (!isAdmin(ctx)) return;
+    const channels = await storage.getMandatoryChannels();
+    const buttons = channels.map(c => [Markup.button.callback(`❌ ${c.title}`, `del_chan_${c.id}`)]);
+    buttons.push([Markup.button.callback("⬅️ Orqaga", "admin_channels")]);
+    ctx.editMessageText("O'chirish uchun kanalni tanlang:", Markup.inlineKeyboard(buttons));
+    ctx.answerCbQuery();
+  });
+
+  bot.action(/del_chan_(\d+)/, async (ctx) => {
+    if (!isAdmin(ctx)) return;
+    const id = parseInt(ctx.match[1]);
+    await storage.deleteMandatoryChannel(id);
+    ctx.answerCbQuery("Kanal o'chirildi");
+    
+    // Refresh the view
+    const channels = await storage.getMandatoryChannels();
+    let text = "📺 <b>Majburiy obuna kanallari:</b>\n\n";
+    if (channels.length === 0) text += "Hali kanallar qo'shilmagan.";
+    else {
+      channels.forEach((c, i) => {
+        text += `${i + 1}. ${c.title} (<code>${c.channelId}</code>)\n`;
+      });
+    }
+    const buttons = [
+      [Markup.button.callback("➕ Kanal qo'shish", "admin_add_channel")],
+      [Markup.button.callback("➖ Kanal o'chirish", "admin_delete_channel")],
+      [Markup.button.callback("⬅️ Orqaga", "admin_main")]
+    ];
+    ctx.editMessageText(text, { parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
   });
 
   bot.action("confirm_save_movie", async (ctx) => {
