@@ -67,24 +67,8 @@ addMovieDesc.on('text', (ctx) => {
 });
 
 const addMovieCode = new Scenes.BaseScene<MyContext>('add_movie_code');
-addMovieCode.on('text', (ctx) => {
+addMovieCode.on('text', async (ctx) => {
   ctx.session.movieData.code = ctx.message.text;
-  ctx.reply("Kinoni ko'rish linkini yuboring (Watch Link):");
-  return ctx.scene.enter('add_movie_watch');
-});
-
-const addMovieWatch = new Scenes.BaseScene<MyContext>('add_movie_watch');
-addMovieWatch.on('text', (ctx) => {
-  ctx.session.movieData.watchLink = ctx.message.text;
-  ctx.reply("Kinoni yuklab olish linkini yuboring (ixtiyoriy, agar bo'lmasa '-' yuboring):");
-  return ctx.scene.enter('add_movie_confirm');
-});
-
-const addMovieConfirm = new Scenes.BaseScene<MyContext>('add_movie_confirm');
-addMovieConfirm.on('text', async (ctx) => {
-  if (ctx.message.text !== '-') {
-    ctx.session.movieData.downloadLink = ctx.message.text;
-  }
   
   const m = ctx.session.movieData;
   const summary = `🎬 <b>Ma'lumotlar tekshiruvi:</b>\n\n` +
@@ -284,23 +268,27 @@ if (!bot) {
         `🔑 Kod: <code>${m.code}</code>\n\n` +
         `ℹ️ ${m.description}`;
 
+      const botUsername = ctx.botInfo?.username;
+      const shareUrl = `https://t.me/share/url?url=https://t.me/${botUsername}?start=${m.code}`;
+      const botUrl = `https://t.me/${botUsername}?start=${m.code}`;
+
       const buttons = [
-        Markup.button.url("🎬 Tomosha qilish", m.watchLink!)
+        [Markup.button.url("🎬 Ko'rish", botUrl)],
+        [Markup.button.url("🚀 Do'stlarga yuborish", shareUrl)]
       ];
-      if (m.downloadLink) buttons.push(Markup.button.url("⬇️ Yuklab olish", m.downloadLink));
 
       // Post to trailer channel
       if (trailerChan) {
         if (m.trailer) {
-          await ctx.telegram.sendVideo(trailerChan, m.trailer, { caption, parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons.map(b => [b])) });
+          await ctx.telegram.sendVideo(trailerChan, m.trailer, { caption, parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
         } else if (m.image) {
-          await ctx.telegram.sendPhoto(trailerChan, m.image, { caption, parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons.map(b => [b])) });
+          await ctx.telegram.sendPhoto(trailerChan, m.image, { caption, parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
         }
       }
 
       // Post to movie channel
       if (movieChan) {
-        await ctx.telegram.sendMessage(movieChan, caption, { parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons.map(b => [b])) });
+        await ctx.telegram.sendMessage(movieChan, caption, { parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
       }
 
       await ctx.reply("✅ Kino saqlandi va kanallarga yuborildi!");
@@ -440,9 +428,13 @@ if (!bot) {
 
 async function sendMovie(ctx: Context, movie: Movie) {
   const caption = `🎬 <b>${movie.title}</b> (${movie.year})\n\n🚩 Davlat: ${movie.country}\n👅 Til: ${movie.language}\n🔑 Kod: <code>${movie.code}</code>\n\n🤖 @${ctx.botInfo?.username}`;
+  
+  const botUsername = ctx.botInfo?.username;
+  const shareUrl = `https://t.me/share/url?url=https://t.me/${botUsername}?start=${movie.code}`;
+  
   const buttons = [
-    Markup.button.url("🎬 Tomosha qilish", movie.watchLink)
+    [Markup.button.url("🚀 Do'stlarga yuborish", shareUrl)]
   ];
-  if (movie.downloadLink) buttons.push(Markup.button.url("⬇️ Yuklab olish", movie.downloadLink));
-  await ctx.replyWithHTML(caption, Markup.inlineKeyboard(buttons.map(b => [b])));
+  
+  await ctx.replyWithHTML(caption, Markup.inlineKeyboard(buttons));
 }

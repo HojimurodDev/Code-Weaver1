@@ -20,8 +20,6 @@ export const movies = pgTable("movies", {
   description: text("description"),
   image: text("image"), // URL to image or file_id
   trailer: text("trailer"), // URL to trailer or file_id
-  watchLink: text("watch_link").notNull(),
-  downloadLink: text("download_link"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
