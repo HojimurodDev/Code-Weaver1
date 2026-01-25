@@ -313,6 +313,49 @@ if (!bot) {
     // @ts-ignore
     ctx.answerInlineQuery(results);
   });
+
+  // Multi-channel unsubscription checker (Interval)
+  setInterval(async () => {
+    if (!bot) return;
+    try {
+      const channels = await storage.getMandatoryChannels();
+      if (channels.length === 0) return;
+      
+      const users = await storage.getAllTelegramUsers();
+      for (const user of users) {
+        if (!user.isSubscribed) continue;
+
+        const unsubscribed = [];
+        for (const channel of channels) {
+          try {
+            const member = await bot.telegram.getChatMember(channel.channelId, parseInt(user.telegramId));
+            if (['left', 'kicked'].includes(member.status)) {
+              unsubscribed.push(channel);
+            }
+          } catch (e) {
+            // Probably bot not admin or user never started
+          }
+        }
+
+        if (unsubscribed.length > 0) {
+          const channelList = unsubscribed.map(c => `• ${c.title}`).join('\n');
+          const buttons = unsubscribed.map(c => [Markup.button.url(c.title, c.inviteLink)]);
+          buttons.push([Markup.button.callback("Obuna bo'ldim ✅", "check_sub")]);
+          
+          try {
+            await bot.telegram.sendMessage(user.telegramId, 
+              `⚠️ <b>Hurmatli foydalanuvchi!</b>\n\nSiz quyidagi majburiy kanallardan chiqib ketdingiz:\n${channelList}\n\nBotdan foydalanishda davom etish uchun qayta obuna bo'ling.`,
+              { parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) }
+            );
+          } catch (e) {
+            // User might have blocked the bot
+          }
+        }
+      }
+    } catch (e) {
+      console.error("Unsubscription check interval error:", e);
+    }
+  }, 1000 * 60 * 60); // Check every hour
 }
 
 async function sendMovie(ctx: Context, movie: Movie) {
