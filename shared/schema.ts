@@ -40,16 +40,28 @@ export const searchLogs = pgTable("search_logs", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Mandatory Channels
+export const mandatoryChannels = pgTable("mandatory_channels", {
+  id: serial("id").primaryKey(),
+  channelId: varchar("channel_id", { length: 50 }).notNull().unique(), // e.g. "@mychannel"
+  title: text("title").notNull(),
+  inviteLink: text("invite_link").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Schemas
 export const insertUserSchema = createInsertSchema(users).pick({ username: true, password: true });
 export const insertMovieSchema = createInsertSchema(movies).omit({ id: true, createdAt: true });
 export const insertTelegramUserSchema = createInsertSchema(telegramUsers).omit({ id: true, createdAt: true });
 export const insertSearchLogSchema = createInsertSchema(searchLogs).omit({ id: true, createdAt: true });
+export const insertMandatoryChannelSchema = createInsertSchema(mandatoryChannels).omit({ id: true, createdAt: true });
 
 // Types
 export type User = typeof users.$inferSelect;
 export type Movie = typeof movies.$inferSelect;
 export type TelegramUser = typeof telegramUsers.$inferSelect;
 export type SearchLog = typeof searchLogs.$inferSelect;
+export type MandatoryChannel = typeof mandatoryChannels.$inferSelect;
 
 export type InsertMovie = z.infer<typeof insertMovieSchema>;
+export type InsertMandatoryChannel = z.infer<typeof insertMandatoryChannelSchema>;

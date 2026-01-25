@@ -87,6 +87,27 @@ export async function registerRoutes(
     res.json(users);
   });
 
+  // === Mandatory Channels ===
+  app.get(api.channels.list.path, async (req, res) => {
+    const channels = await storage.getMandatoryChannels();
+    res.json(channels);
+  });
+
+  app.post(api.channels.create.path, async (req, res) => {
+    try {
+      const input = api.channels.create.input.parse(req.body);
+      const channel = await storage.createMandatoryChannel(input);
+      res.status(201).json(channel);
+    } catch (e) {
+      res.status(400).json({ message: "Validation error" });
+    }
+  });
+
+  app.delete(api.channels.delete.path, async (req, res) => {
+    await storage.deleteMandatoryChannel(Number(req.params.id));
+    res.status(204).send();
+  });
+
   // === Broadcast ===
   app.post(api.broadcast.send.path, async (req, res) => {
     if (!bot) {

@@ -35,6 +35,11 @@ export interface IStorage {
     totalSearches: number,
     recentSearches: SearchLog[]
   }>;
+
+  // Mandatory Channels
+  getMandatoryChannels(): Promise<MandatoryChannel[]>;
+  createMandatoryChannel(channel: InsertMandatoryChannel): Promise<MandatoryChannel>;
+  deleteMandatoryChannel(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -118,6 +123,18 @@ export class DatabaseStorage implements IStorage {
       totalSearches: Number(searchCount.count),
       recentSearches
     };
+  }
+
+  // Mandatory Channels
+  async getMandatoryChannels(): Promise<MandatoryChannel[]> {
+    return db.select().from(mandatoryChannels);
+  }
+  async createMandatoryChannel(insertChannel: InsertMandatoryChannel): Promise<MandatoryChannel> {
+    const [channel] = await db.insert(mandatoryChannels).values(insertChannel).returning();
+    return channel;
+  }
+  async deleteMandatoryChannel(id: number): Promise<void> {
+    await db.delete(mandatoryChannels).where(eq(mandatoryChannels.id, id));
   }
 }
 

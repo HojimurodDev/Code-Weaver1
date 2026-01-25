@@ -3,7 +3,6 @@ import { storage } from './storage';
 
 // Initialize bot if token is present
 const token = process.env.TELEGRAM_BOT_TOKEN;
-const channel = process.env.REQUIRED_CHANNEL; // e.g. "@mychannel"
 
 export const bot = token ? new Telegraf(token) : null;
 
@@ -12,37 +11,66 @@ if (!bot) {
 } else {
   // Middleware: Check subscription
   bot.use(async (ctx, next) => {
-    if (!channel || !ctx.from) return next();
+    if (!ctx.from) return next();
     
-    // Skip for private chats with admin commands if needed, strictly check for movie usage
-    // For now, check everyone except when they are running start (to allow start message)
+    // Skip for start command
     if (ctx.message && 'text' in ctx.message && ctx.message.text?.startsWith('/start')) return next();
+    
+    // Admin commands are exempt
+    if (ctx.message && 'text' in ctx.message && ctx.message.text?.startsWith('/panel')) return next();
 
     try {
-      const member = await ctx.telegram.getChatMember(channel, ctx.from.id);
-      if (['left', 'kicked'].includes(member.status)) {
-        return ctx.reply(`Botdan foydalanish uchun kanalimizga obuna bo'ling: ${channel}`, 
-          Markup.inlineKeyboard([
-            Markup.button.url("Kanalga o'tish", `https://t.me/${channel.replace('@', '')}`),
-            Markup.button.callback("Obuna bo'ldim ✅", "check_sub")
-          ])
-        );
+      const channels = await storage.getMandatoryChannels();
+      if (channels.length === 0) return next();
+
+      const unsubscribedChannels = [];
+      for (const channel of channels) {
+        try {
+          const member = await ctx.telegram.getChatMember(channel.channelId, ctx.from.id);
+          if (['left', 'kicked'].includes(member.status)) {
+            unsubscribedChannels.push(channel);
+          }
+        } catch (e) {
+          console.error(`Check failed for ${channel.channelId}:`, e);
+          // If bot is not admin in channel, skip it or handle error
+        }
+      }
+
+      if (unsubscribedChannels.length > 0) {
+        const buttons = unsubscribedChannels.map(c => [Markup.button.url(c.title, c.inviteLink)]);
+        buttons.push([Markup.button.callback("Obuna bo'ldim ✅", "check_sub")]);
+        
+        const text = `Botdan foydalanish uchun quyidagi kanallarga obuna bo'ling:`;
+        return ctx.reply(text, Markup.inlineKeyboard(buttons));
       }
     } catch (e) {
-      console.error("Channel check failed:", e);
+      console.error("Multi-channel check failed:", e);
     }
     return next();
   });
 
   bot.action("check_sub", async (ctx) => {
-    if (!channel || !ctx.from) return;
+    if (!ctx.from) return;
     try {
-      const member = await ctx.telegram.getChatMember(channel, ctx.from.id);
-      if (['left', 'kicked'].includes(member.status)) {
-        return ctx.answerCbQuery("Siz hali kanalga obuna bo'lmadingiz!", { show_alert: true });
+      const channels = await storage.getMandatoryChannels();
+      const unsubscribedChannels = [];
+      for (const channel of channels) {
+        try {
+          const member = await ctx.telegram.getChatMember(channel.channelId, ctx.from.id);
+          if (['left', 'kicked'].includes(member.status)) {
+            unsubscribedChannels.push(channel);
+          }
+        } catch (e) {
+          console.error(`Check failed for ${channel.channelId}:`, e);
+        }
       }
-      await ctx.deleteMessage();
-      await ctx.reply("Obuna tasdiqlandi! Endi kino kodini yoki nomini yuboring.");
+
+      if (unsubscribedChannels.length === 0) {
+        await ctx.deleteMessage();
+        return ctx.reply("Barcha kanallarga obuna tasdiqlandi! Endi kino kodini yoki nomini yuboring.");
+      } else {
+        return ctx.answerCbQuery("Siz hali barcha kanallarga obuna bo'lmadingiz!", { show_alert: true });
+      }
     } catch (e) {
       ctx.answerCbQuery("Xatolik yuz berdi.");
     }
@@ -59,7 +87,7 @@ if (!bot) {
   });
 
   // Admin list - for now hardcoded or can be from env
-  const ADMIN_IDS = [560205807]; // User should replace this with their ID
+  const ADMIN_IDS = [1259039376]; // User should replace this with their ID
 
   const isAdmin = (ctx: Context) => {
     return ctx.from && ADMIN_IDS.includes(ctx.from.id);
@@ -70,8 +98,67 @@ if (!bot) {
     ctx.reply("Admin panelga xush kelibsiz:", Markup.inlineKeyboard([
       [Markup.button.callback("📊 Statistika", "admin_stats")],
       [Markup.button.callback("🎬 Kino qo'shish", "admin_add_movie")],
-      [Markup.button.callback("📢 Xabar yuborish", "admin_broadcast")]
+      [Markup.button.callback("📢 Xabar yuborish", "admin_broadcast")],
+      [Markup.button.callback("📺 Majburiy obuna", "admin_channels")]
     ]));
+  });
+
+  bot.action("admin_channels", async (ctx) => {
+    if (!isAdmin(ctx)) return;
+    const channels = await storage.getMandatoryChannels();
+    let text = "📺 <b>Majburiy obuna kanallari:</b>\n\n";
+    if (channels.length === 0) text += "Hali kanallar qo'shilmagan.";
+    else {
+      channels.forEach((c, i) => {
+        text += `${i + 1}. ${c.title} (${c.channelId})\n`;
+      });
+    }
+    
+    const buttons = [
+      [Markup.button.callback("➕ Kanal qo'shish", "admin_add_channel")],
+      [Markup.button.callback("➖ Kanal o'chirish", "admin_delete_channel")],
+      [Markup.button.callback("⬅️ Orqaga", "admin_main")]
+    ];
+    
+    ctx.editMessageText(text, { parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
+    ctx.answerCbQuery();
+  });
+
+  bot.action("admin_add_channel", async (ctx) => {
+    if (!isAdmin(ctx)) return;
+    ctx.reply("Kanal qo'shish uchun format:\n\n<code>ID | NOMI | LINK</code>\n\nMisol:\n<code>@mychannel | My Channel | https://t.me/mychannel</code>");
+    ctx.answerCbQuery();
+  });
+
+  bot.action("admin_delete_channel", async (ctx) => {
+    if (!isAdmin(ctx)) return;
+    const channels = await storage.getMandatoryChannels();
+    const buttons = channels.map(c => [Markup.button.callback(`❌ ${c.title}`, `del_chan_${c.id}`)]);
+    buttons.push([Markup.button.callback("⬅️ Orqaga", "admin_channels")]);
+    ctx.editMessageText("O'chirish uchun kanalni tanlang:", Markup.inlineKeyboard(buttons));
+    ctx.answerCbQuery();
+  });
+
+  bot.action(/del_chan_(\d+)/, async (ctx) => {
+    if (!isAdmin(ctx)) return;
+    const id = parseInt(ctx.match[1]);
+    await storage.deleteMandatoryChannel(id);
+    ctx.answerCbQuery("Kanal o'chirildi");
+    // Return to channels list
+    const channels = await storage.getMandatoryChannels();
+    let text = "📺 <b>Majburiy obuna kanallari:</b>\n\n";
+    if (channels.length === 0) text += "Hali kanallar qo'shilmagan.";
+    else {
+      channels.forEach((c, i) => {
+        text += `${i + 1}. ${c.title} (${c.channelId})\n`;
+      });
+    }
+    const buttons = [
+      [Markup.button.callback("➕ Kanal qo'shish", "admin_add_channel")],
+      [Markup.button.callback("➖ Kanal o'chirish", "admin_delete_channel")],
+      [Markup.button.callback("⬅️ Orqaga", "admin_main")]
+    ];
+    ctx.editMessageText(text, { parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
   });
 
   bot.action("admin_stats", async (ctx) => {
@@ -110,6 +197,22 @@ if (!bot) {
     // Admin movie adding logic
     if (isAdmin(ctx) && text.includes('|')) {
       const parts = text.split('|').map(p => p.trim());
+      
+      // Check if it's a channel adding
+      if (parts[0].startsWith('@') && parts.length === 3) {
+        try {
+          await storage.createMandatoryChannel({
+            channelId: parts[0],
+            title: parts[1],
+            inviteLink: parts[2]
+          });
+          return ctx.reply("✅ Kanal muvaffaqiyatli qo'shildi!");
+        } catch (e) {
+          return ctx.reply("❌ Xatolik! Kanal allaqachon mavjud bo'lishi mumkin.");
+        }
+      }
+
+      // Movie adding
       if (parts.length >= 4) {
         try {
           await storage.createMovie({

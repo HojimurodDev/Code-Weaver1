@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { insertMovieSchema, insertUserSchema, movies, telegramUsers, searchLogs } from './schema';
+import { insertMovieSchema, insertUserSchema, insertMandatoryChannelSchema, movies, telegramUsers, searchLogs, mandatoryChannels } from './schema';
 
 export const errorSchemas = {
   validation: z.object({
@@ -128,6 +128,33 @@ export const api = {
       path: '/api/telegram-users',
       responses: {
         200: z.array(z.custom<typeof telegramUsers.$inferSelect>()),
+      },
+    },
+  },
+  // Mandatory Channels
+  channels: {
+    list: {
+      method: 'GET' as const,
+      path: '/api/channels',
+      responses: {
+        200: z.array(z.custom<typeof mandatoryChannels.$inferSelect>()),
+      },
+    },
+    create: {
+      method: 'POST' as const,
+      path: '/api/channels',
+      input: insertMandatoryChannelSchema,
+      responses: {
+        201: z.custom<typeof mandatoryChannels.$inferSelect>(),
+        400: errorSchemas.validation,
+      },
+    },
+    delete: {
+      method: 'DELETE' as const,
+      path: '/api/channels/:id',
+      responses: {
+        204: z.void(),
+        404: errorSchemas.notFound,
       },
     },
   }
