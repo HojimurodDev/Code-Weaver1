@@ -128,7 +128,7 @@ if (!bot) {
 
   bot.action("admin_add_channel", async (ctx) => {
     if (!isAdmin(ctx)) return;
-    ctx.reply("Kanal qo'shish uchun format:\n\n<code>ID | NOMI | LINK</code>\n\nMisol:\n<code>@mychannel | My Channel | https://t.me/mychannel</code>");
+    ctx.replyWithHTML("Kanal qo'shish uchun format:\n\n<code>ID | NOMI | LINK</code>\n\nMisol:\n<code>@mychannel | My Channel | https://t.me/mychannel</code>");
     ctx.answerCbQuery();
   });
 
@@ -170,9 +170,9 @@ if (!bot) {
                  `👥 Jami foydalanuvchilar: ${stats.totalUsers}\n` +
                  `🎬 Jami kinolar: ${stats.totalMovies}\n` +
                  `🔍 Jami qidiruvlar: ${stats.totalSearches}`;
-    ctx.replyWithHTML(text, Markup.inlineKeyboard([
+    ctx.editMessageText(text, { parse_mode: 'HTML', ...Markup.inlineKeyboard([
       [Markup.button.callback("⬅️ Orqaga", "admin_main")]
-    ]));
+    ]) });
     ctx.answerCbQuery();
   });
 
@@ -188,7 +188,7 @@ if (!bot) {
 
   bot.action("admin_add_movie", async (ctx) => {
     if (!isAdmin(ctx)) return;
-    ctx.reply("Kino qo'shish uchun quyidagi formatda yuboring:\n\n<code>KOD | NOMI | YILI | KO'RISH_LINKI | YUKLAB_OLISH_LINKI</code>\n\nMisol:\n<code>A102 | Qasoskorlar | 2019 | https://... | https://...</code>");
+    ctx.replyWithHTML("Kino qo'shish uchun quyidagi formatda yuboring:\n\n<code>KOD | NOMI | YILI | KO'RISH_LINKI | YUKLAB_OLISH_LINKI</code>\n\nMisol:\n<code>A102 | Qasoskorlar | 2019 | https://... | https://...</code>");
     ctx.answerCbQuery();
   });
 
