@@ -1,5 +1,6 @@
 import { Telegraf, Markup, Context } from 'telegraf';
 import { storage } from './storage';
+import { type Movie } from "@shared/schema";
 
 // Initialize bot if token is present
 const token = process.env.TELEGRAM_BOT_TOKEN;
@@ -38,6 +39,7 @@ if (!bot) {
 
       if (unsubscribedChannels.length > 0) {
         const buttons = unsubscribedChannels.map(c => [Markup.button.url(c.title, c.inviteLink)]);
+        // @ts-ignore
         buttons.push([Markup.button.callback("Obuna bo'ldim ✅", "check_sub")]);
         
         const text = `Botdan foydalanish uchun quyidagi kanallarga obuna bo'ling:`;
@@ -340,6 +342,7 @@ if (!bot) {
         if (unsubscribed.length > 0) {
           const channelList = unsubscribed.map(c => `• ${c.title}`).join('\n');
           const buttons = unsubscribed.map(c => [Markup.button.url(c.title, c.inviteLink)]);
+          // @ts-ignore
           buttons.push([Markup.button.callback("Obuna bo'ldim ✅", "check_sub")]);
           
           try {

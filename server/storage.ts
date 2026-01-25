@@ -1,10 +1,12 @@
 import { db } from "./db";
 import {
-  users, movies, telegramUsers, searchLogs,
-  type User, type InsertUser,
+  users, movies, telegramUsers, searchLogs, mandatoryChannels,
+  type User,
   type Movie, type InsertMovie,
   type TelegramUser,
-  type SearchLog
+  type SearchLog,
+  type MandatoryChannel,
+  type InsertMandatoryChannel
 } from "@shared/schema";
 import { eq, ilike, desc, sql } from "drizzle-orm";
 
