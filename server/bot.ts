@@ -1,9 +1,9 @@
 import { Telegraf, Markup, Context, Scenes, session } from 'telegraf';
 import { storage } from './storage';
-import { type Movie } from "@shared/schema";
+import { type Movie, type InsertMovie } from "@shared/schema";
 
 interface MovieSession extends Scenes.SceneSessionData {
-  movieData: Partial<Movie>;
+  movieData: Partial<InsertMovie>;
 }
 
 interface MyContext extends Context {
@@ -95,7 +95,7 @@ if (!bot) {
 } else {
   const stage = new Scenes.Stage<MyContext>([
     addMovieScene, addMovieTitle, addMovieCountry, addMovieYear, 
-    addMovieLang, addMovieDesc, addMovieCode, addMovieWatch, addMovieConfirm
+    addMovieLang, addMovieDesc, addMovieCode
   ]);
   bot.use(session());
   bot.use(stage.middleware());
