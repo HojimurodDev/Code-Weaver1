@@ -1,12 +1,13 @@
 import { db } from "./db";
 import {
-  users, movies, telegramUsers, searchLogs, mandatoryChannels,
+  users, movies, telegramUsers, searchLogs, mandatoryChannels, settings,
   type User,
   type Movie, type InsertMovie,
   type TelegramUser,
   type SearchLog,
   type MandatoryChannel,
-  type InsertMandatoryChannel
+  type InsertMandatoryChannel,
+  type Setting, type InsertSetting
 } from "@shared/schema";
 import { eq, ilike, desc, sql } from "drizzle-orm";
 
@@ -14,7 +15,7 @@ export interface IStorage {
   // Users (Admin)
   getUser(id: number): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  createUser(user: { username: string, password: string }): Promise<User>;
 
   // Movies
   getMovies(search?: string): Promise<Movie[]>;
@@ -42,6 +43,10 @@ export interface IStorage {
   getMandatoryChannels(): Promise<MandatoryChannel[]>;
   createMandatoryChannel(channel: InsertMandatoryChannel): Promise<MandatoryChannel>;
   deleteMandatoryChannel(id: number): Promise<void>;
+
+  // Settings
+  getSetting(key: string): Promise<string | undefined>;
+  updateSetting(key: string, value: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -54,7 +59,7 @@ export class DatabaseStorage implements IStorage {
     const [user] = await db.select().from(users).where(eq(users.username, username));
     return user;
   }
-  async createUser(insertUser: InsertUser): Promise<User> {
+  async createUser(insertUser: { username: string, password: string }): Promise<User> {
     const [user] = await db.insert(users).values(insertUser).returning();
     return user;
   }
@@ -137,6 +142,20 @@ export class DatabaseStorage implements IStorage {
   }
   async deleteMandatoryChannel(id: number): Promise<void> {
     await db.delete(mandatoryChannels).where(eq(mandatoryChannels.id, id));
+  }
+
+  // Settings
+  async getSetting(key: string): Promise<string | undefined> {
+    const [setting] = await db.select().from(settings).where(eq(settings.key, key));
+    return setting?.value;
+  }
+  async updateSetting(key: string, value: string): Promise<void> {
+    const existing = await this.getSetting(key);
+    if (existing !== undefined) {
+      await db.update(settings).set({ value }).where(eq(settings.key, key));
+    } else {
+      await db.insert(settings).values({ key, value });
+    }
   }
 }
 

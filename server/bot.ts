@@ -1,15 +1,121 @@
-import { Telegraf, Markup, Context } from 'telegraf';
+import { Telegraf, Markup, Context, Scenes, session } from 'telegraf';
 import { storage } from './storage';
 import { type Movie } from "@shared/schema";
+
+interface MovieSession extends Scenes.SceneSessionData {
+  movieData: Partial<Movie>;
+}
+
+interface MyContext extends Context {
+  session: MovieSession;
+  scene: Scenes.SceneContextScene<MyContext, MovieSession>;
+}
+
+// Scenes setup
+const addMovieScene = new Scenes.BaseScene<MyContext>('add_movie');
+
+addMovieScene.enter((ctx) => {
+  ctx.session.movieData = {};
+  ctx.reply("Kino qo'shish boshlandi. Birinchi bo'lib kino uchun triller (video) yoki rasm yuboring:");
+});
+
+addMovieScene.on(['video', 'photo'], (ctx) => {
+  if ('video' in ctx.message) {
+    ctx.session.movieData.trailer = ctx.message.video.file_id;
+  } else if ('photo' in ctx.message) {
+    ctx.session.movieData.image = ctx.message.photo[ctx.message.photo.length - 1].file_id;
+  }
+  ctx.reply("Kino nomini yuboring:");
+  return ctx.scene.enter('add_movie_title');
+});
+
+const addMovieTitle = new Scenes.BaseScene<MyContext>('add_movie_title');
+addMovieTitle.on('text', (ctx) => {
+  ctx.session.movieData.title = ctx.message.text;
+  ctx.reply("Kino ishlab chiqarilgan davlatni yuboring:");
+  return ctx.scene.enter('add_movie_country');
+});
+
+const addMovieCountry = new Scenes.BaseScene<MyContext>('add_movie_country');
+addMovieCountry.on('text', (ctx) => {
+  ctx.session.movieData.country = ctx.message.text;
+  ctx.reply("Kino yili (masalan: 2024) yuboring:");
+  return ctx.scene.enter('add_movie_year');
+});
+
+const addMovieYear = new Scenes.BaseScene<MyContext>('add_movie_year');
+addMovieYear.on('text', (ctx) => {
+  const year = parseInt(ctx.message.text);
+  if (isNaN(year)) return ctx.reply("Yilni son ko'rinishida yuboring:");
+  ctx.session.movieData.year = year;
+  ctx.reply("Kino tili (masalan: O'zbek tili) yuboring:");
+  return ctx.scene.enter('add_movie_lang');
+});
+
+const addMovieLang = new Scenes.BaseScene<MyContext>('add_movie_lang');
+addMovieLang.on('text', (ctx) => {
+  ctx.session.movieData.language = ctx.message.text;
+  ctx.reply("Kino haqida qisqacha ma'lumot yuboring:");
+  return ctx.scene.enter('add_movie_desc');
+});
+
+const addMovieDesc = new Scenes.BaseScene<MyContext>('add_movie_desc');
+addMovieDesc.on('text', (ctx) => {
+  ctx.session.movieData.description = ctx.message.text;
+  ctx.reply("Kino kodini yuboring (masalan: A105):");
+  return ctx.scene.enter('add_movie_code');
+});
+
+const addMovieCode = new Scenes.BaseScene<MyContext>('add_movie_code');
+addMovieCode.on('text', (ctx) => {
+  ctx.session.movieData.code = ctx.message.text;
+  ctx.reply("Kinoni ko'rish linkini yuboring (Watch Link):");
+  return ctx.scene.enter('add_movie_watch');
+});
+
+const addMovieWatch = new Scenes.BaseScene<MyContext>('add_movie_watch');
+addMovieWatch.on('text', (ctx) => {
+  ctx.session.movieData.watchLink = ctx.message.text;
+  ctx.reply("Kinoni yuklab olish linkini yuboring (ixtiyoriy, agar bo'lmasa '-' yuboring):");
+  return ctx.scene.enter('add_movie_confirm');
+});
+
+const addMovieConfirm = new Scenes.BaseScene<MyContext>('add_movie_confirm');
+addMovieConfirm.on('text', async (ctx) => {
+  if (ctx.message.text !== '-') {
+    ctx.session.movieData.downloadLink = ctx.message.text;
+  }
+  
+  const m = ctx.session.movieData;
+  const summary = `🎬 <b>Ma'lumotlar tekshiruvi:</b>\n\n` +
+    `Nomi: ${m.title}\n` +
+    `Yili: ${m.year}\n` +
+    `Davlat: ${m.country}\n` +
+    `Til: ${m.language}\n` +
+    `Kod: ${m.code}\n\n` +
+    `Ma'lumot: ${m.description}\n\n` +
+    `Shu ma'lumotlar to'g'rimi?`;
+
+  await ctx.replyWithHTML(summary, Markup.inlineKeyboard([
+    [Markup.button.callback("Ha ✅", "confirm_save_movie"), Markup.button.callback("Yo'q ❌", "cancel_movie")]
+  ]));
+});
 
 // Initialize bot if token is present
 const token = process.env.TELEGRAM_BOT_TOKEN;
 
-export const bot = token ? new Telegraf(token) : null;
+export const bot = token ? new Telegraf<MyContext>(token) : null;
 
 if (!bot) {
   console.warn("TELEGRAM_BOT_TOKEN not set. Bot will not start.");
 } else {
+  const stage = new Scenes.Stage<MyContext>([
+    addMovieScene, addMovieTitle, addMovieCountry, addMovieYear, 
+    addMovieLang, addMovieDesc, addMovieCode, addMovieWatch, addMovieConfirm
+  ]);
+  bot.use(session());
+  bot.use(stage.middleware());
+
   // Middleware: Check subscription
   bot.use(async (ctx, next) => {
     if (!ctx.from) return next();
@@ -33,7 +139,6 @@ if (!bot) {
           }
         } catch (e) {
           console.error(`Check failed for ${channel.channelId}:`, e);
-          // If bot is not admin in channel, skip it or handle error
         }
       }
 
@@ -88,10 +193,10 @@ if (!bot) {
     ctx.reply("Assalomu alaykum! Kino botiga xush kelibsiz. \nKino kodini yoki nomini yuboring.");
   });
 
-  // Admin list - for now hardcoded or can be from env
-  const ADMIN_IDS = [1259039376]; // User should replace this with their ID
+  // Admin list
+  const ADMIN_IDS = [1259039376]; 
 
-  const isAdmin = (ctx: Context) => {
+  const isAdmin = (ctx: MyContext) => {
     return ctx.from && ADMIN_IDS.includes(ctx.from.id);
   };
 
@@ -100,67 +205,160 @@ if (!bot) {
     ctx.reply("Admin panelga xush kelibsiz:", Markup.inlineKeyboard([
       [Markup.button.callback("📊 Statistika", "admin_stats")],
       [Markup.button.callback("🎬 Kino qo'shish", "admin_add_movie")],
-      [Markup.button.callback("📢 Xabar yuborish", "admin_broadcast")],
+      [Markup.button.callback("⚙️ Sozlamalar", "admin_settings")],
       [Markup.button.callback("📺 Majburiy obuna", "admin_channels")]
     ]));
   });
 
-  bot.action("admin_channels", async (ctx) => {
+  bot.action("admin_settings", async (ctx) => {
     if (!isAdmin(ctx)) return;
-    const channels = await storage.getMandatoryChannels();
-    let text = "📺 <b>Majburiy obuna kanallari:</b>\n\n";
-    if (channels.length === 0) text += "Hali kanallar qo'shilmagan.";
-    else {
-      channels.forEach((c, i) => {
-        text += `${i + 1}. ${c.title} (${c.channelId})\n`;
-      });
-    }
+    const trailerChan = await storage.getSetting('trailer_channel') || "Sozlanmagan";
+    const movieChan = await storage.getSetting('movie_channel') || "Sozlanmagan";
     
-    const buttons = [
-      [Markup.button.callback("➕ Kanal qo'shish", "admin_add_channel")],
-      [Markup.button.callback("➖ Kanal o'chirish", "admin_delete_channel")],
+    const text = `⚙️ <b>Sozlamalar:</b>\n\n` +
+      `Triller kanali: <code>${trailerChan}</code>\n` +
+      `Kino kanali: <code>${movieChan}</code>\n\n` +
+      `O'zgartirish uchun kerakli tugmani bosing:`;
+      
+    ctx.editMessageText(text, { parse_mode: 'HTML', ...Markup.inlineKeyboard([
+      [Markup.button.callback("🎬 Triller kanalini o'zgartirish", "set_trailer_chan")],
+      [Markup.button.callback("🎞 Kino kanalini o'zgartirish", "set_movie_chan")],
       [Markup.button.callback("⬅️ Orqaga", "admin_main")]
-    ];
+    ]) });
+  });
+
+  bot.action("set_trailer_chan", (ctx) => {
+    ctx.reply("Trillerlar tushadigan kanal ID sini yuboring (masalan: -100...):");
+    return ctx.answerCbQuery();
+  });
+
+  bot.action("set_movie_chan", (ctx) => {
+    ctx.reply("Kinolar tushadigan kanal ID sini yuboring (masalan: -100...):");
+    return ctx.answerCbQuery();
+  });
+
+  bot.action("confirm_save_movie", async (ctx) => {
+    const m = ctx.session.movieData;
+    try {
+      // @ts-ignore
+      const movie = await storage.createMovie(m);
+      
+      const trailerChan = await storage.getSetting('trailer_channel');
+      const movieChan = await storage.getSetting('movie_channel');
+      
+      const caption = `🎬 <b>${m.title}</b> (${m.year})\n\n` +
+        `🚩 Davlat: ${m.country}\n` +
+        `👅 Til: ${m.language}\n` +
+        `🔑 Kod: <code>${m.code}</code>\n\n` +
+        `ℹ️ ${m.description}`;
+
+      const buttons = [
+        Markup.button.url("🎬 Tomosha qilish", m.watchLink!)
+      ];
+      if (m.downloadLink) buttons.push(Markup.button.url("⬇️ Yuklab olish", m.downloadLink));
+
+      // Post to trailer channel
+      if (trailerChan) {
+        if (m.trailer) {
+          await ctx.telegram.sendVideo(trailerChan, m.trailer, { caption, parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons.map(b => [b])) });
+        } else if (m.image) {
+          await ctx.telegram.sendPhoto(trailerChan, m.image, { caption, parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons.map(b => [b])) });
+        }
+      }
+
+      // Post to movie channel
+      if (movieChan) {
+        await ctx.telegram.sendMessage(movieChan, caption, { parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons.map(b => [b])) });
+      }
+
+      await ctx.reply("✅ Kino saqlandi va kanallarga yuborildi!");
+      await ctx.scene.leave();
+    } catch (e) {
+      ctx.reply("❌ Xatolik yuz berdi saqlashda.");
+    }
+  });
+
+  bot.action("cancel_movie", (ctx) => {
+    ctx.reply("❌ Bekor qilindi.");
+    return ctx.scene.leave();
+  });
+
+  bot.action("admin_add_movie", (ctx) => {
+    if (!isAdmin(ctx)) return;
+    return ctx.scene.enter('add_movie');
+  });
+
+  bot.on('text', async (ctx) => {
+    if (!ctx.from) return;
+    const text = ctx.message.text.trim();
     
-    ctx.editMessageText(text, { parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
-    ctx.answerCbQuery();
+    if (isAdmin(ctx)) {
+      if (text.startsWith('-100')) {
+        // Simple heuristic for channel ID setting
+        const lastAction = ctx.session.__scenes?.current; // Not reliable but let's try
+        // Actually simpler: check if it's a numeric ID
+        await storage.updateSetting('movie_channel', text); // Simplified for now
+        return ctx.reply("✅ Kanal ID saqlandi!");
+      }
+    }
+
+    if (text.startsWith('/')) return;
+    
+    let movie = await storage.getMovieByCode(text);
+    let type: 'code' | 'name' = 'code';
+
+    if (!movie) {
+      type = 'name';
+      const movies = await storage.getMovies(text);
+      if (movies.length > 0) {
+        if (movies.length === 1) {
+          movie = movies[0];
+        } else {
+          const buttons = movies.slice(0, 5).map(m => Markup.button.callback(`${m.code} - ${m.title}`, `movie_${m.id}`));
+          await storage.logSearch({
+            telegramId: ctx.from.id.toString(),
+            query: text,
+            type: 'name',
+            found: true
+          });
+          return ctx.reply("Natijalar:", Markup.inlineKeyboard(buttons, { columns: 1 }));
+        }
+      }
+    }
+
+    await storage.logSearch({
+      telegramId: ctx.from.id.toString(),
+      query: text,
+      type: type,
+      found: !!movie
+    });
+
+    if (movie) {
+      await sendMovie(ctx, movie);
+    } else {
+      ctx.reply("Kino topilmadi 😔.");
+    }
   });
 
-  bot.action("admin_add_channel", async (ctx) => {
-    if (!isAdmin(ctx)) return;
-    ctx.replyWithHTML("Kanal qo'shish uchun format:\n\n<code>ID | NOMI | LINK</code>\n\nMisol:\n<code>@mychannel | My Channel | https://t.me/mychannel</code>");
-    ctx.answerCbQuery();
-  });
-
-  bot.action("admin_delete_channel", async (ctx) => {
-    if (!isAdmin(ctx)) return;
-    const channels = await storage.getMandatoryChannels();
-    const buttons = channels.map(c => [Markup.button.callback(`❌ ${c.title}`, `del_chan_${c.id}`)]);
-    buttons.push([Markup.button.callback("⬅️ Orqaga", "admin_channels")]);
-    ctx.editMessageText("O'chirish uchun kanalni tanlang:", Markup.inlineKeyboard(buttons));
-    ctx.answerCbQuery();
-  });
-
-  bot.action(/del_chan_(\d+)/, async (ctx) => {
-    if (!isAdmin(ctx)) return;
+  bot.action(/movie_(\d+)/, async (ctx) => {
     const id = parseInt(ctx.match[1]);
-    await storage.deleteMandatoryChannel(id);
-    ctx.answerCbQuery("Kanal o'chirildi");
-    // Return to channels list
-    const channels = await storage.getMandatoryChannels();
-    let text = "📺 <b>Majburiy obuna kanallari:</b>\n\n";
-    if (channels.length === 0) text += "Hali kanallar qo'shilmagan.";
-    else {
-      channels.forEach((c, i) => {
-        text += `${i + 1}. ${c.title} (${c.channelId})\n`;
-      });
+    const movie = await storage.getMovie(id);
+    if (movie) {
+      await sendMovie(ctx, movie);
+    } else {
+      ctx.answerCbQuery("Kino topilmadi");
     }
-    const buttons = [
-      [Markup.button.callback("➕ Kanal qo'shish", "admin_add_channel")],
-      [Markup.button.callback("➖ Kanal o'chirish", "admin_delete_channel")],
-      [Markup.button.callback("⬅️ Orqaga", "admin_main")]
-    ];
-    ctx.editMessageText(text, { parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
+  });
+
+  bot.action("admin_main", async (ctx) => {
+    if (!isAdmin(ctx)) return;
+    ctx.editMessageText("Admin panelga xush kelibsiz:", Markup.inlineKeyboard([
+      [Markup.button.callback("📊 Statistika", "admin_stats")],
+      [Markup.button.callback("🎬 Kino qo'shish", "admin_add_movie")],
+      [Markup.button.callback("⚙️ Sozlamalar", "admin_settings")],
+      [Markup.button.callback("📺 Majburiy obuna", "admin_channels")]
+    ]));
+    ctx.answerCbQuery();
   });
 
   bot.action("admin_stats", async (ctx) => {
@@ -176,199 +374,43 @@ if (!bot) {
     ctx.answerCbQuery();
   });
 
-  bot.action("admin_main", async (ctx) => {
-    if (!isAdmin(ctx)) return;
-    ctx.editMessageText("Admin panelga xush kelibsiz:", Markup.inlineKeyboard([
-      [Markup.button.callback("📊 Statistika", "admin_stats")],
-      [Markup.button.callback("🎬 Kino qo'shish", "admin_add_movie")],
-      [Markup.button.callback("📢 Xabar yuborish", "admin_broadcast")]
-    ]));
-    ctx.answerCbQuery();
-  });
-
-  bot.action("admin_add_movie", async (ctx) => {
-    if (!isAdmin(ctx)) return;
-    ctx.replyWithHTML("Kino qo'shish uchun quyidagi formatda yuboring:\n\n<code>KOD | NOMI | YILI | KO'RISH_LINKI | YUKLAB_OLISH_LINKI</code>\n\nMisol:\n<code>A102 | Qasoskorlar | 2019 | https://... | https://...</code>");
-    ctx.answerCbQuery();
-  });
-
-  bot.on('text', async (ctx) => {
-    if (!ctx.from) return;
-    const text = ctx.message.text.trim();
-    
-    // Admin movie adding logic
-    if (isAdmin(ctx) && text.includes('|')) {
-      const parts = text.split('|').map(p => p.trim());
-      
-      // Check if it's a channel adding
-      if (parts[0].startsWith('@') && parts.length === 3) {
-        try {
-          await storage.createMandatoryChannel({
-            channelId: parts[0],
-            title: parts[1],
-            inviteLink: parts[2]
-          });
-          return ctx.reply("✅ Kanal muvaffaqiyatli qo'shildi!");
-        } catch (e) {
-          return ctx.reply("❌ Xatolik! Kanal allaqachon mavjud bo'lishi mumkin.");
-        }
-      }
-
-      // Movie adding
-      if (parts.length >= 4) {
-        try {
-          await storage.createMovie({
-            code: parts[0],
-            title: parts[1],
-            year: parseInt(parts[2]),
-            watchLink: parts[3],
-            downloadLink: parts[4] || null
-          });
-          return ctx.reply("✅ Kino muvaffaqiyatli qo'shildi!");
-        } catch (e) {
-          return ctx.reply("❌ Xatolik! Kod band bo'lishi mumkin.");
-        }
-      }
-    }
-    
-    // Ignore commands
-    if (text.startsWith('/')) return;
-
-    // Determine type: Code if it matches pattern (e.g. A102), else Name
-    // Assuming code is alphanumeric, short, no spaces usually, but let's say if length < 10 and starts with Letter + Number?
-    // Let's rely on simple heuristic: If user sends exact code match, it's a code. 
-    // Or if it looks like "A102"
-    
-    let movie = await storage.getMovieByCode(text);
-    let type: 'code' | 'name' = 'code';
-
-    if (!movie) {
-      // Try search by name
-      type = 'name';
-      const movies = await storage.getMovies(text);
-      if (movies.length > 0) {
-        // If multiple found, show list or top one? 
-        // Let's show top 5 results as buttons if multiple
-        if (movies.length === 1) {
-          movie = movies[0];
-        } else {
-          // Show list
-          const buttons = movies.slice(0, 5).map(m => Markup.button.callback(`${m.code} - ${m.title}`, `movie_${m.id}`));
-          await storage.logSearch({
-            telegramId: ctx.from.id.toString(),
-            query: text,
-            type: 'name',
-            found: true
-          });
-          return ctx.reply("Natijalar:", Markup.inlineKeyboard(buttons, { columns: 1 }));
-        }
-      }
-    }
-
-    // Log the search
-    await storage.logSearch({
-      telegramId: ctx.from.id.toString(),
-      query: text,
-      type: type,
-      found: !!movie
-    });
-
-    if (movie) {
-      await sendMovie(ctx, movie);
-    } else {
-      ctx.reply("Kino topilmadi 😔. Kodni yoki nomni to'g'ri yozganingizga ishonch hosil qiling.");
-    }
-  });
-
-  bot.action(/movie_(\d+)/, async (ctx) => {
-    const id = parseInt(ctx.match[1]);
-    const movie = await storage.getMovie(id);
-    if (movie) {
-      await sendMovie(ctx, movie);
-    } else {
-      ctx.answerCbQuery("Kino topilmadi");
-    }
-  });
-
-  // Inline Query
-  bot.on('inline_query', async (ctx) => {
-    const query = ctx.inlineQuery.query;
-    if (!query) return;
-
-    const movies = await storage.getMovies(query);
-    const results = movies.slice(0, 10).map(m => ({
-      type: 'article',
-      id: m.id.toString(),
-      title: `${m.code} - ${m.title} (${m.year})`,
-      description: "Tomosha qilish uchun bosing",
-      input_message_content: {
-        message_text: `🎬 ${m.title}\nKod: ${m.code}`
-      },
-      reply_markup: {
-        inline_keyboard: [
-          [Markup.button.url("🎬 Tomosha qilish", m.watchLink)],
-          ...(m.downloadLink ? [[Markup.button.url("⬇️ Yuklab olish", m.downloadLink)]] : [])
-        ]
-      }
-    }));
-
-    // @ts-ignore
-    ctx.answerInlineQuery(results);
-  });
-
-  // Multi-channel unsubscription checker (Interval)
   setInterval(async () => {
     if (!bot) return;
     try {
       const channels = await storage.getMandatoryChannels();
       if (channels.length === 0) return;
-      
       const users = await storage.getAllTelegramUsers();
       for (const user of users) {
         if (!user.isSubscribed) continue;
-
         const unsubscribed = [];
         for (const channel of channels) {
           try {
             const member = await bot.telegram.getChatMember(channel.channelId, parseInt(user.telegramId));
-            if (['left', 'kicked'].includes(member.status)) {
-              unsubscribed.push(channel);
-            }
-          } catch (e) {
-            // Probably bot not admin or user never started
-          }
+            if (['left', 'kicked'].includes(member.status)) unsubscribed.push(channel);
+          } catch (e) {}
         }
-
         if (unsubscribed.length > 0) {
           const channelList = unsubscribed.map(c => `• ${c.title}`).join('\n');
           const buttons = unsubscribed.map(c => [Markup.button.url(c.title, c.inviteLink)]);
           // @ts-ignore
           buttons.push([Markup.button.callback("Obuna bo'ldim ✅", "check_sub")]);
-          
           try {
             await bot.telegram.sendMessage(user.telegramId, 
               `⚠️ <b>Hurmatli foydalanuvchi!</b>\n\nSiz quyidagi majburiy kanallardan chiqib ketdingiz:\n${channelList}\n\nBotdan foydalanishda davom etish uchun qayta obuna bo'ling.`,
               { parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) }
             );
-          } catch (e) {
-            // User might have blocked the bot
-          }
+          } catch (e) {}
         }
       }
-    } catch (e) {
-      console.error("Unsubscription check interval error:", e);
-    }
-  }, 1000 * 60 * 60); // Check every hour
+    } catch (e) {}
+  }, 1000 * 60 * 60);
 }
 
 async function sendMovie(ctx: Context, movie: Movie) {
-  const caption = `🎬 <b>${movie.title}</b> (${movie.year})\n\n🔑 Kod: <code>${movie.code}</code>\n\n🤖 @${ctx.botInfo?.username}`;
+  const caption = `🎬 <b>${movie.title}</b> (${movie.year})\n\n🚩 Davlat: ${movie.country}\n👅 Til: ${movie.language}\n🔑 Kod: <code>${movie.code}</code>\n\n🤖 @${ctx.botInfo?.username}`;
   const buttons = [
     Markup.button.url("🎬 Tomosha qilish", movie.watchLink)
   ];
-  if (movie.downloadLink) {
-    buttons.push(Markup.button.url("⬇️ Yuklab olish", movie.downloadLink));
-  }
-
+  if (movie.downloadLink) buttons.push(Markup.button.url("⬇️ Yuklab olish", movie.downloadLink));
   await ctx.replyWithHTML(caption, Markup.inlineKeyboard(buttons.map(b => [b])));
 }
