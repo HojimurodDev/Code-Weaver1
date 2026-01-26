@@ -212,7 +212,11 @@ if (!bot) {
       [Markup.button.callback("⬅️ Orqaga", "admin_main")]
     ];
     
-    ctx.editMessageText(text, { parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
+    try {
+      await ctx.editMessageText(text, { parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
+    } catch (e) {
+      await ctx.replyWithHTML(text, Markup.inlineKeyboard(buttons));
+    }
     ctx.answerCbQuery();
   });
 
@@ -280,21 +284,30 @@ if (!bot) {
 
       // Post to trailer channel
       if (trailerChan) {
-        if (m.trailer) {
-          await ctx.telegram.sendVideo(trailerChan, m.trailer, { caption, parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
-        } else if (m.image) {
-          await ctx.telegram.sendPhoto(trailerChan, m.image, { caption, parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
+        try {
+          if (m.trailer) {
+            await ctx.telegram.sendVideo(trailerChan, m.trailer, { caption, parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
+          } else if (m.image) {
+            await ctx.telegram.sendPhoto(trailerChan, m.image, { caption, parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
+          }
+        } catch (e) {
+          console.error("Error posting to trailer channel:", e);
         }
       }
 
       // Post to movie channel
       if (movieChan) {
-        await ctx.telegram.sendMessage(movieChan, caption, { parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
+        try {
+          await ctx.telegram.sendMessage(movieChan, caption, { parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
+        } catch (e) {
+          console.error("Error posting to movie channel:", e);
+        }
       }
 
-      await ctx.reply("✅ Kino saqlandi va kanallarga yuborildi!");
-      await ctx.scene.leave();
+      await ctx.editMessageText("✅ Kino saqlandi va kanallarga yuborildi!");
+      return ctx.scene.leave();
     } catch (e) {
+      console.error("Error saving movie:", e);
       ctx.reply("❌ Xatolik yuz berdi saqlashda.");
     }
   });
@@ -427,12 +440,18 @@ if (!bot) {
 
   bot.action("admin_main", async (ctx) => {
     if (!isAdmin(ctx)) return;
-    ctx.editMessageText("Admin panelga xush kelibsiz:", Markup.inlineKeyboard([
+    const text = "Admin panelga xush kelibsiz:";
+    const buttons = [
       [Markup.button.callback("📊 Statistika", "admin_stats")],
       [Markup.button.callback("🎬 Kino qo'shish", "admin_add_movie")],
       [Markup.button.callback("⚙️ Sozlamalar", "admin_settings")],
       [Markup.button.callback("📺 Majburiy obuna", "admin_channels")]
-    ]));
+    ];
+    try {
+      await ctx.editMessageText(text, Markup.inlineKeyboard(buttons));
+    } catch (e) {
+      await ctx.reply(text, Markup.inlineKeyboard(buttons));
+    }
     ctx.answerCbQuery();
   });
 
@@ -443,9 +462,15 @@ if (!bot) {
                  `👥 Jami foydalanuvchilar: ${stats.totalUsers}\n` +
                  `🎬 Jami kinolar: ${stats.totalMovies}\n` +
                  `🔍 Jami qidiruvlar: ${stats.totalSearches}`;
-    ctx.editMessageText(text, { parse_mode: 'HTML', ...Markup.inlineKeyboard([
-      [Markup.button.callback("⬅️ Orqaga", "admin_main")]
-    ]) });
+    try {
+      await ctx.editMessageText(text, { parse_mode: 'HTML', ...Markup.inlineKeyboard([
+        [Markup.button.callback("⬅️ Orqaga", "admin_main")]
+      ]) });
+    } catch (e) {
+      await ctx.replyWithHTML(text, Markup.inlineKeyboard([
+        [Markup.button.callback("⬅️ Orqaga", "admin_main")]
+      ]));
+    }
     ctx.answerCbQuery();
   });
 
