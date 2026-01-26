@@ -4,6 +4,7 @@ import { type Movie, type InsertMovie } from "@shared/schema";
 
 interface MovieSession extends Scenes.SceneSessionData {
   movieData: Partial<InsertMovie>;
+  setting_step?: 'trailer' | 'movie';
 }
 
 interface MyContext extends Context {
@@ -308,20 +309,74 @@ if (!bot) {
     return ctx.scene.enter('add_movie');
   });
 
+  bot.action("admin_settings", async (ctx) => {
+    if (!isAdmin(ctx)) return;
+    const trailerChan = await storage.getSetting('trailer_channel') || "Sozlanmagan";
+    const movieChan = await storage.getSetting('movie_channel') || "Sozlanmagan";
+    
+    const text = `⚙️ <b>Sozlamalar:</b>\n\n` +
+                 `📺 Triller kanali: <code>${trailerChan}</code>\n` +
+                 `🎬 Kino kanali: <code>${movieChan}</code>\n\n` +
+                 `Kanal ID'sini o'zgartirish uchun tugmani bosing:`;
+                 
+    const buttons = [
+      [Markup.button.callback("📺 Triller kanalini sozlash", "set_trailer_chan")],
+      [Markup.button.callback("🎬 Kino kanalini sozlash", "set_movie_chan")],
+      [Markup.button.callback("⬅️ Orqaga", "admin_main")]
+    ];
+    
+    ctx.editMessageText(text, { parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
+    ctx.answerCbQuery();
+  });
+
+  bot.action("set_trailer_chan", (ctx) => {
+    if (!isAdmin(ctx)) return;
+    ctx.session.setting_step = 'trailer';
+    ctx.reply("Triller kanali ID'sini yuboring (masalan: -100...):");
+    ctx.answerCbQuery();
+  });
+
+  bot.action("set_movie_chan", (ctx) => {
+    if (!isAdmin(ctx)) return;
+    ctx.session.setting_step = 'movie';
+    ctx.reply("Kino kanali ID'sini yuboring (masalan: -100...):");
+    ctx.answerCbQuery();
+  });
+
+  bot.on('text', async (ctx, next) => {
+    if (!ctx.from || !isAdmin(ctx)) return next();
+    const text = ctx.message.text.trim();
+    
+    if (ctx.session.setting_step === 'trailer') {
+      await storage.updateSetting('trailer_channel', text);
+      ctx.session.setting_step = undefined;
+      return ctx.reply("✅ Triller kanali muvaffaqiyatli saqlandi!");
+    }
+    
+    if (ctx.session.setting_step === 'movie') {
+      await storage.updateSetting('movie_channel', text);
+      ctx.session.setting_step = undefined;
+      return ctx.reply("✅ Kino kanali muvaffaqiyatli saqlandi!");
+    }
+
+    if (text.startsWith('ID |')) {
+      const parts = text.split('|').map(p => p.trim());
+      if (parts.length === 3) {
+        await storage.createMandatoryChannel({
+          channelId: parts[0],
+          title: parts[1],
+          inviteLink: parts[2]
+        });
+        return ctx.reply("✅ Kanal majburiy obuna ro'yxatiga qo'shildi!");
+      }
+    }
+    
+    return next();
+  });
+
   bot.on('text', async (ctx) => {
     if (!ctx.from) return;
     const text = ctx.message.text.trim();
-    
-    if (isAdmin(ctx)) {
-      if (text.startsWith('-100')) {
-        // Simple heuristic for channel ID setting
-        const lastAction = ctx.session.__scenes?.current; // Not reliable but let's try
-        // Actually simpler: check if it's a numeric ID
-        await storage.updateSetting('movie_channel', text); // Simplified for now
-        return ctx.reply("✅ Kanal ID saqlandi!");
-      }
-    }
-
     if (text.startsWith('/')) return;
     
     let movie = await storage.getMovieByCode(text);
