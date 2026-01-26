@@ -334,7 +334,7 @@ if (!bot) {
       [Markup.button.callback("📺 Majburiy obuna", "admin_channels")],
       [Markup.button.callback("📢 Xabar yuborish", "admin_broadcast")]
     ];
-    ctx.reply(text, Markup.inlineKeyboard(buttons));
+    await ctx.reply(text, Markup.inlineKeyboard(buttons));
   });
 
   bot.action("admin_channels", async (ctx) => {
