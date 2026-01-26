@@ -68,8 +68,15 @@ addMovieDesc.on('text', (ctx) => {
 });
 
 const addMovieCode = new Scenes.BaseScene<MyContext>('add_movie_code');
-addMovieCode.on('text', async (ctx) => {
+addMovieCode.on('text', (ctx) => {
   ctx.session.movieData.code = ctx.message.text;
+  ctx.reply("Endi kinoning to'liq qismini (video) yuboring:");
+  return ctx.scene.enter('add_movie_file');
+});
+
+const addMovieFile = new Scenes.BaseScene<MyContext>('add_movie_file');
+addMovieFile.on('video', async (ctx) => {
+  ctx.session.movieData.movieFile = ctx.message.video.file_id;
   
   const m = ctx.session.movieData;
   const summary = `🎬 <b>Ma'lumotlar tekshiruvi:</b>\n\n` +
@@ -96,7 +103,7 @@ if (!bot) {
 } else {
   const stage = new Scenes.Stage<MyContext>([
     addMovieScene, addMovieTitle, addMovieCountry, addMovieYear, 
-    addMovieLang, addMovieDesc, addMovieCode
+    addMovieLang, addMovieDesc, addMovieCode, addMovieFile
   ]);
   bot.use(session());
   bot.use(stage.middleware());
@@ -515,6 +522,10 @@ async function sendMovie(ctx: Context, movie: Movie) {
   const buttons = [
     [Markup.button.url("🚀 Do'stlarga yuborish", shareUrl)]
   ];
-  
-  await ctx.replyWithHTML(caption, Markup.inlineKeyboard(buttons));
+
+  if (movie.movieFile) {
+    await ctx.replyWithVideo(movie.movieFile, { caption, parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
+  } else {
+    await ctx.replyWithHTML(caption, Markup.inlineKeyboard(buttons));
+  }
 }
