@@ -151,9 +151,10 @@ broadcastTargetScene.action("target_all", (ctx) => {
   ctx.session.broadcastData = { target: 'all' };
   ctx.reply("Yuborish turini tanlang:", Markup.inlineKeyboard([
     [Markup.button.callback("📝 Oddiy xabar", "type_simple"), Markup.button.callback("↪️ Forward", "type_forward")],
-    [Markup.button.callback("⬅️ Orqaga", "broadcast_target")]
+    [Markup.button.callback("⬅️ Orqaga", "admin_broadcast")]
   ]));
   ctx.answerCbQuery();
+  return ctx.scene.enter('broadcast_type_selection');
 });
 
 const broadcastUserId = new Scenes.BaseScene<MyContext>('broadcast_user_id');
@@ -161,7 +162,7 @@ broadcastUserId.on('text', (ctx) => {
   ctx.session.broadcastData.userId = ctx.message.text;
   ctx.reply("Yuborish turini tanlang:", Markup.inlineKeyboard([
     [Markup.button.callback("📝 Oddiy xabar", "type_simple"), Markup.button.callback("↪️ Forward", "type_forward")],
-    [Markup.button.callback("⬅️ Orqaga", "broadcast_target")]
+    [Markup.button.callback("⬅️ Orqaga", "admin_broadcast")]
   ]));
   return ctx.scene.enter('broadcast_type_selection');
 });
@@ -170,12 +171,14 @@ const broadcastTypeSelection = new Scenes.BaseScene<MyContext>('broadcast_type_s
 broadcastTypeSelection.action("type_simple", (ctx) => {
   ctx.session.broadcastData.type = 'simple';
   ctx.reply("Xabarni yuboring (matn, rasm, video...):");
+  ctx.answerCbQuery();
   return ctx.scene.enter('broadcast_content');
 });
 
 broadcastTypeSelection.action("type_forward", (ctx) => {
   ctx.session.broadcastData.type = 'forward';
   ctx.reply("Forward qilinadigan xabarni yuboring:");
+  ctx.answerCbQuery();
   return ctx.scene.enter('broadcast_content');
 });
 
@@ -323,12 +326,15 @@ if (!bot) {
 
   bot.command('panel', async (ctx) => {
     if (!isAdmin(ctx)) return;
-    ctx.reply("Admin panelga xush kelibsiz:", Markup.inlineKeyboard([
+    const text = "Admin panelga xush kelibsiz:";
+    const buttons = [
       [Markup.button.callback("📊 Statistika", "admin_stats")],
       [Markup.button.callback("🎬 Kino qo'shish", "admin_add_movie")],
       [Markup.button.callback("⚙️ Sozlamalar", "admin_settings")],
-      [Markup.button.callback("📺 Majburiy obuna", "admin_channels")]
-    ]));
+      [Markup.button.callback("📺 Majburiy obuna", "admin_channels")],
+      [Markup.button.callback("📢 Xabar yuborish", "admin_broadcast")]
+    ];
+    ctx.reply(text, Markup.inlineKeyboard(buttons));
   });
 
   bot.action("admin_channels", async (ctx) => {
