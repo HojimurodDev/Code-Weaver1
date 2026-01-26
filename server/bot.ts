@@ -177,11 +177,24 @@ if (!bot) {
 
   bot.start(async (ctx) => {
     if (!ctx.from) return;
+    
+    // Create/update user
     await storage.createOrUpdateTelegramUser({
       telegramId: ctx.from.id.toString(),
       username: ctx.from.username,
       firstName: ctx.from.first_name
     });
+
+    // Handle deep links (e.g., /start A105)
+    const payload = ctx.payload;
+    if (payload) {
+      const movie = await storage.getMovieByCode(payload);
+      if (movie) {
+        await sendMovie(ctx, movie);
+        return;
+      }
+    }
+
     ctx.reply("Assalomu alaykum! Kino botiga xush kelibsiz. \nKino kodini yoki nomini yuboring.");
   });
 
