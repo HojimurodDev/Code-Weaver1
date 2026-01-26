@@ -1,9 +1,10 @@
 import { Telegraf, Markup, Context, Scenes, session } from 'telegraf';
 import { storage } from './storage';
-import { type Movie, type InsertMovie } from "@shared/schema";
+import { type Movie, type InsertMovie, type InsertMandatoryChannel } from "@shared/schema";
 
 interface MovieSession extends Scenes.SceneSessionData {
   movieData: Partial<InsertMovie>;
+  channelData: Partial<InsertMandatoryChannel>;
   setting_step?: 'trailer' | 'movie';
 }
 
@@ -93,6 +94,38 @@ addMovieFile.on('video', async (ctx) => {
   ]));
 });
 
+// Channel Scenes
+const addChannelScene = new Scenes.BaseScene<MyContext>('add_channel');
+addChannelScene.enter((ctx) => {
+  ctx.session.channelData = {};
+  ctx.reply("Kanal nomini yuboring (masalan: Shaxsiy Blog):");
+});
+addChannelScene.on('text', (ctx) => {
+  ctx.session.channelData.title = ctx.message.text;
+  ctx.reply("Kanal havolasini yuboring (masalan: https://t.me/...):");
+  return ctx.scene.enter('add_channel_link');
+});
+
+const addChannelLink = new Scenes.BaseScene<MyContext>('add_channel_link');
+addChannelLink.on('text', (ctx) => {
+  ctx.session.channelData.inviteLink = ctx.message.text;
+  ctx.reply("Kanal ID'sini yuboring (masalan: @kanal yoki -100...):");
+  return ctx.scene.enter('add_channel_id');
+});
+
+const addChannelId = new Scenes.BaseScene<MyContext>('add_channel_id');
+addChannelId.on('text', async (ctx) => {
+  ctx.session.channelData.channelId = ctx.message.text;
+  try {
+    // @ts-ignore
+    await storage.createMandatoryChannel(ctx.session.channelData);
+    ctx.reply("✅ Kanal majburiy obuna ro'yxatiga qo'shildi!");
+  } catch (e) {
+    ctx.reply("❌ Xatolik yuz berdi kanalni saqlashda.");
+  }
+  return ctx.scene.leave();
+});
+
 // Initialize bot if token is present
 const token = process.env.TELEGRAM_BOT_TOKEN;
 
@@ -103,7 +136,8 @@ if (!bot) {
 } else {
   const stage = new Scenes.Stage<MyContext>([
     addMovieScene, addMovieTitle, addMovieCountry, addMovieYear, 
-    addMovieLang, addMovieDesc, addMovieCode, addMovieFile
+    addMovieLang, addMovieDesc, addMovieCode, addMovieFile,
+    addChannelScene, addChannelLink, addChannelId
   ]);
   bot.use(session());
   bot.use(stage.middleware());
@@ -242,8 +276,8 @@ if (!bot) {
 
   bot.action("admin_add_channel", async (ctx) => {
     if (!isAdmin(ctx)) return;
-    ctx.replyWithHTML("Kanal qo'shish uchun format:\n\n<code>ID | NOMI | LINK</code>\n\nMisol:\n<code>@mychannel | My Channel | https://t.me/mychannel</code>");
     ctx.answerCbQuery();
+    return ctx.scene.enter('add_channel');
   });
 
   bot.action("admin_delete_channel", async (ctx) => {
@@ -393,15 +427,8 @@ if (!bot) {
     }
 
     if (text.startsWith('ID |')) {
-      const parts = text.split('|').map(p => p.trim());
-      if (parts.length === 3) {
-        await storage.createMandatoryChannel({
-          channelId: parts[0],
-          title: parts[1],
-          inviteLink: parts[2]
-        });
-        return ctx.reply("✅ Kanal majburiy obuna ro'yxatiga qo'shildi!");
-      }
+      // Logic removed, now using Scenes
+      return next();
     }
     
     return next();
