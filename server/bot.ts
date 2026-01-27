@@ -326,7 +326,7 @@ if (!bot) {
 
   bot.command('panel', async (ctx) => {
     if (!isAdmin(ctx)) return;
-    const text = "Admin panelga xush kelibsiz:";
+    const text = "💎 <b>Admin panelga xush kelibsiz:</b>";
     const buttons = [
       [Markup.button.callback("📊 Statistika", "admin_stats")],
       [Markup.button.callback("🎬 Kino qo'shish", "admin_add_movie")],
@@ -334,7 +334,7 @@ if (!bot) {
       [Markup.button.callback("📺 Majburiy obuna", "admin_channels")],
       [Markup.button.callback("📢 Xabar yuborish", "admin_broadcast")]
     ];
-    await ctx.reply(text, Markup.inlineKeyboard(buttons));
+    await ctx.replyWithHTML(text, Markup.inlineKeyboard(buttons));
   });
 
   bot.action("admin_channels", async (ctx) => {
@@ -409,19 +409,20 @@ if (!bot) {
       const trailerChan = await storage.getSetting('trailer_channel');
       const movieChan = await storage.getSetting('movie_channel');
       
-      const caption = `🎬 <b>${m.title}</b> (${m.year})\n\n` +
-        `🚩 Davlat: ${m.country}\n` +
-        `👅 Til: ${m.language}\n` +
+      const caption = `🔥 <b>YANGI KINO</b> 🔥\n\n` +
+        `💎 <b>${m.title}</b> (${m.year})\n\n` +
+        `🌍 Davlat: <b>${m.country}</b>\n` +
+        `🗣 Til: <b>${m.language}</b>\n` +
         `🔑 Kod: <code>${m.code}</code>\n\n` +
-        `ℹ️ ${m.description}`;
+        `📝 Ma'lumot: <i>${m.description}</i>`;
 
       const botUsername = ctx.botInfo?.username;
       const shareUrl = `https://t.me/share/url?url=https://t.me/${botUsername}?start=${m.code}`;
       const botUrl = `https://t.me/${botUsername}?start=${m.code}`;
 
       const buttons = [
-        [Markup.button.url("🎬 Ko'rish", botUrl)],
-        [Markup.button.url("🚀 Do'stlarga yuborish", shareUrl)]
+        [Markup.button.url("⭐ Ko'rish", botUrl)],
+        [Markup.button.url("📲 Do'stlarga ulashish", shareUrl)]
       ];
 
       // Post to trailer channel
@@ -575,7 +576,7 @@ if (!bot) {
 
   bot.action("admin_main", async (ctx) => {
     if (!isAdmin(ctx)) return;
-    const text = "Admin panelga xush kelibsiz:";
+    const text = "💎 <b>Admin panelga xush kelibsiz:</b>";
     const buttons = [
       [Markup.button.callback("📊 Statistika", "admin_stats")],
       [Markup.button.callback("🎬 Kino qo'shish", "admin_add_movie")],
@@ -584,9 +585,9 @@ if (!bot) {
       [Markup.button.callback("📢 Xabar yuborish", "admin_broadcast")]
     ];
     try {
-      await ctx.editMessageText(text, Markup.inlineKeyboard(buttons));
+      await ctx.editMessageText(text, { parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
     } catch (e) {
-      await ctx.reply(text, Markup.inlineKeyboard(buttons));
+      await ctx.replyWithHTML(text, Markup.inlineKeyboard(buttons));
     }
     ctx.answerCbQuery();
   });
