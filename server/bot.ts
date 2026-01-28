@@ -406,8 +406,7 @@ if (!bot) {
       // @ts-ignore
       const movie = await storage.createMovie(m);
       
-      const trailerChan = await storage.getSetting('trailer_channel');
-      const movieChan = await storage.getSetting('movie_channel');
+      const channelId = await storage.getSetting('main_channel');
       
       const caption = `🔥 <b>YANGI KINO</b> 🔥\n\n` +
         `💎 <b>${m.title}</b> (${m.year})\n\n` +
@@ -425,29 +424,20 @@ if (!bot) {
         [Markup.button.url("📲 Do'stlarga ulashish", shareUrl)]
       ];
 
-      // Post to trailer channel
-      if (trailerChan) {
+      // Post to main channel
+      if (channelId) {
         try {
           if (m.trailer) {
-            await ctx.telegram.sendVideo(trailerChan, m.trailer, { caption, parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
+            await ctx.telegram.sendVideo(channelId, m.trailer, { caption, parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
           } else if (m.image) {
-            await ctx.telegram.sendPhoto(trailerChan, m.image, { caption, parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
+            await ctx.telegram.sendPhoto(channelId, m.image, { caption, parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
           }
         } catch (e) {
-          console.error("Error posting to trailer channel:", e);
+          console.error("Error posting to channel:", e);
         }
       }
 
-      // Post to movie channel
-      if (movieChan) {
-        try {
-          await ctx.telegram.sendMessage(movieChan, caption, { parse_mode: 'HTML', ...Markup.inlineKeyboard(buttons) });
-        } catch (e) {
-          console.error("Error posting to movie channel:", e);
-        }
-      }
-
-      await ctx.editMessageText("✅ Kino saqlandi va kanallarga yuborildi!");
+      await ctx.editMessageText("✅ Kino saqlandi va kanalga yuborildi!");
       return ctx.scene.leave();
     } catch (e) {
       console.error("Error saving movie:", e);
@@ -467,17 +457,14 @@ if (!bot) {
 
   bot.action("admin_settings", async (ctx) => {
     if (!isAdmin(ctx)) return;
-    const trailerChan = await storage.getSetting('trailer_channel') || "Sozlanmagan";
-    const movieChan = await storage.getSetting('movie_channel') || "Sozlanmagan";
+    const channelId = await storage.getSetting('main_channel') || "Sozlanmagan";
     
     const text = `⚙️ <b>Sozlamalar:</b>\n\n` +
-                 `📺 Triller kanali: <code>${trailerChan}</code>\n` +
-                 `🎬 Kino kanali: <code>${movieChan}</code>\n\n` +
+                 `📺 Asosiy kanal: <code>${channelId}</code>\n\n` +
                  `Kanal ID'sini o'zgartirish uchun tugmani bosing:`;
                  
     const buttons = [
-      [Markup.button.callback("📺 Triller kanalini sozlash", "set_trailer_chan")],
-      [Markup.button.callback("🎬 Kino kanalini sozlash", "set_movie_chan")],
+      [Markup.button.callback("📺 Kanalni sozlash", "set_main_chan")],
       [Markup.button.callback("⬅️ Orqaga", "admin_main")]
     ];
     
@@ -485,17 +472,10 @@ if (!bot) {
     ctx.answerCbQuery();
   });
 
-  bot.action("set_trailer_chan", (ctx) => {
+  bot.action("set_main_chan", (ctx) => {
     if (!isAdmin(ctx)) return;
-    ctx.session.setting_step = 'trailer';
-    ctx.reply("Triller kanali ID'sini yuboring (masalan: -100...):");
-    ctx.answerCbQuery();
-  });
-
-  bot.action("set_movie_chan", (ctx) => {
-    if (!isAdmin(ctx)) return;
-    ctx.session.setting_step = 'movie';
-    ctx.reply("Kino kanali ID'sini yuboring (masalan: -100...):");
+    ctx.session.setting_step = 'main';
+    ctx.reply("Kanal ID'sini yuboring (masalan: -100...):");
     ctx.answerCbQuery();
   });
 
@@ -503,16 +483,10 @@ if (!bot) {
     if (!ctx.from || !isAdmin(ctx)) return next();
     const text = ctx.message.text.trim();
     
-    if (ctx.session.setting_step === 'trailer') {
-      await storage.updateSetting('trailer_channel', text);
+    if (ctx.session.setting_step === 'main') {
+      await storage.updateSetting('main_channel', text);
       ctx.session.setting_step = undefined;
-      return ctx.reply("✅ Triller kanali muvaffaqiyatli saqlandi!");
-    }
-    
-    if (ctx.session.setting_step === 'movie') {
-      await storage.updateSetting('movie_channel', text);
-      ctx.session.setting_step = undefined;
-      return ctx.reply("✅ Kino kanali muvaffaqiyatli saqlandi!");
+      return ctx.reply("✅ Kanal muvaffaqiyatli saqlandi!");
     }
 
     if (text.startsWith('ID |')) {
