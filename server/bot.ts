@@ -10,7 +10,7 @@ interface MovieSession extends Scenes.SceneSessionData {
     type?: 'simple' | 'forward';
     userId?: string;
   };
-  setting_step?: 'trailer' | 'movie';
+  setting_step?: 'main';
 }
 
 interface MyContext extends Context {
