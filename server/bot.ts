@@ -579,10 +579,23 @@ if (!bot) {
     const movies = await storage.getMovies(query);
     const results = movies.slice(0, 50).map(m => {
       const botUsername = ctx.botInfo?.username;
-      const botUrl = `https://t.me/${botUsername}?start=${m.code}`;
       
       const caption = `🎬 <b>${m.title}</b> (${m.year})\n\n🚩 Davlat: ${m.country}\n👅 Til: ${m.language}\n🔑 Kod: <code>${m.code}</code>\n\n🤖 @${botUsername}`;
       
+      if (m.movieFile) {
+        return {
+          type: 'video',
+          id: m.id.toString(),
+          video_file_id: m.movieFile,
+          title: `${m.code} - ${m.title}`,
+          caption: caption,
+          parse_mode: 'HTML',
+          reply_markup: Markup.inlineKeyboard([
+            [Markup.button.url("🚀 Do'stlarga yuborish", `https://t.me/share/url?url=https://t.me/${botUsername}?start=${m.code}`)]
+          ])
+        };
+      }
+
       return {
         type: 'article',
         id: m.id.toString(),
@@ -593,7 +606,7 @@ if (!bot) {
           parse_mode: 'HTML'
         },
         reply_markup: Markup.inlineKeyboard([
-          [Markup.button.url("⭐ Ko'rish", botUrl)]
+          [Markup.button.url("⭐ Ko'rish", `https://t.me/${botUsername}?start=${m.code}`)]
         ])
       };
     });
