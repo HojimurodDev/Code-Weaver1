@@ -572,23 +572,34 @@ if (!bot) {
     return ctx.scene.enter('broadcast_target');
   });
 
-  bot.action("admin_stats", async (ctx) => {
-    if (!isAdmin(ctx)) return;
-    const stats = await storage.getStats();
-    const text = `📊 <b>Statistika:</b>\n\n` +
-                 `👥 Jami foydalanuvchilar: ${stats.totalUsers}\n` +
-                 `🎬 Jami kinolar: ${stats.totalMovies}\n` +
-                 `🔍 Jami qidiruvlar: ${stats.totalSearches}`;
-    try {
-      await ctx.editMessageText(text, { parse_mode: 'HTML', ...Markup.inlineKeyboard([
-        [Markup.button.callback("⬅️ Orqaga", "admin_main")]
-      ]) });
-    } catch (e) {
-      await ctx.replyWithHTML(text, Markup.inlineKeyboard([
-        [Markup.button.callback("⬅️ Orqaga", "admin_main")]
-      ]));
-    }
-    ctx.answerCbQuery();
+  bot.on('inline_query', async (ctx) => {
+    const query = ctx.inlineQuery.query.trim();
+    if (!query) return;
+
+    const movies = await storage.getMovies(query);
+    const results = movies.slice(0, 50).map(m => {
+      const botUsername = ctx.botInfo?.username;
+      const botUrl = `https://t.me/${botUsername}?start=${m.code}`;
+      
+      const caption = `🎬 <b>${m.title}</b> (${m.year})\n\n🚩 Davlat: ${m.country}\n👅 Til: ${m.language}\n🔑 Kod: <code>${m.code}</code>\n\n🤖 @${botUsername}`;
+      
+      return {
+        type: 'article',
+        id: m.id.toString(),
+        title: `${m.code} - ${m.title}`,
+        description: `${m.year} | ${m.country} | ${m.language}`,
+        input_message_content: {
+          message_text: caption,
+          parse_mode: 'HTML'
+        },
+        reply_markup: Markup.inlineKeyboard([
+          [Markup.button.url("⭐ Ko'rish", botUrl)]
+        ])
+      };
+    });
+
+    // @ts-ignore
+    return ctx.answerInlineQuery(results);
   });
 
   setInterval(async () => {

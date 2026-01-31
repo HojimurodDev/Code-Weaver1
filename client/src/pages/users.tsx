@@ -61,6 +61,9 @@ export default function UsersPage() {
                     <TableCell className="font-medium">{user.firstName || "-"}</TableCell>
                     <TableCell>{user.username ? `@${user.username}` : "-"}</TableCell>
                     <TableCell>
+                      <Badge variant={user.isAdmin ? "default" : "secondary"} className="mr-2">
+                        {user.isAdmin ? "Admin" : "User"}
+                      </Badge>
                       {user.isSubscribed ? (
                         <Badge variant="outline" className="text-green-600 border-green-200 bg-green-50">
                           Faol
